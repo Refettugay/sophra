@@ -1,0 +1,119 @@
+name: CI
+
+# Required status checks on main: "database" and "repo".
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  database:
+    name: database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: ci
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Build bootstrap files
+        run: |
+          node database/tools/build-bootstrap.mjs --out database/build/with-demo.sql
+          node database/tools/build-bootstrap.mjs --no-demo --out database/build/no-demo.sql
+
+      # Run 1: snapshot + reference + demo data on an empty database, in one transaction.
+      - name: Create database "with_demo"
+        run: createdb with_demo
+      - name: Apply Supabase stub, then bootstrap (with demo)
+        env: { PGDATABASE: with_demo }
+        run: |
+          psql -v ON_ERROR_STOP=1 -q -f database/ci/00_supabase_stub.sql
+          psql -v ON_ERROR_STOP=1 -q -f database/build/with-demo.sql
+      - name: Seed sanity checks
+        env: { PGDATABASE: with_demo }
+        run: psql -v ON_ERROR_STOP=1 -q -f database/tests/seed_sanity.sql
+      - name: Schema fingerprint must equal database/fingerprint.json
+        env: { PGDATABASE: with_demo }
+        run: |
+          psql -X -A -t -v ON_ERROR_STOP=1 -f database/tools/fingerprint.sql > actual.json
+          node database/tools/compare-fingerprint.mjs database/fingerprint.json actual.json
+
+      # Run 2: no demo data. Same schema, reference data only.
+      - name: Create database "no_demo" and bootstrap without demo data
+        run: |
+          createdb no_demo
+          psql -d no_demo -v ON_ERROR_STOP=1 -q -f database/ci/00_supabase_stub.sql
+          psql -d no_demo -v ON_ERROR_STOP=1 -q -f database/build/no-demo.sql
+      - name: Fingerprint (no demo)
+        run: |
+          psql -d no_demo -X -A -t -v ON_ERROR_STOP=1 -f database/tools/fingerprint.sql > actual2.json
+          node database/tools/compare-fingerprint.mjs database/fingerprint.json actual2.json
+
+      # The bootstrap must refuse to run twice.
+      - name: Second apply must fail (empty-database guard)
+        env: { PGDATABASE: with_demo }
+        run: |
+          if psql -v ON_ERROR_STOP=1 -q -f database/build/with-demo.sql; then
+            echo "bootstrap ran on a non-empty database"; exit 1
+          fi
+
+  repo:
+    name: repo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Workflow and docs hygiene
+        run: node scripts/check-repo.mjs
+
+  # Optional, runs only when the SUBMODULE_TOKEN secret exists: every pinned commit must exist on its app's main history.
+  submodules:
+    name: submodules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      HAS_TOKEN: ${{ secrets.SUBMODULE_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
+          persist-credentials: false
+      - name: Pinned commits are reachable from each app's main
+        if: env.HAS_TOKEN == 'true'
+        run: |
+          set -e
+          git submodule foreach --quiet 'git fetch --quiet origin main && git merge-base --is-ancestor "$sha1" origin/main && echo "ok $name" || { echo "FAIL $name: pinned commit is not on origin/main"; exit 1; }'
+      - name: Skipped
+        if: env.HAS_TOKEN != 'true'
+        run: echo "SUBMODULE_TOKEN not set; submodule check skipped."

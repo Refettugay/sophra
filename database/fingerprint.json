@@ -1,0 +1,21 @@
+{
+  "columns": 1066,
+  "indexes": 216,
+  "policies": 173,
+  "triggers": 14,
+  "functions": 51,
+  "constraints": 403,
+  "md5_columns": "549d6c0080f444bb03d682d421e8b65c",
+  "md5_indexes": "2ecd603e6cd85dbaf7b0d5495c681115",
+  "rls_enabled": 106,
+  "md5_policies": "aa194043368e6aee8881de50514df028",
+  "md5_triggers": "62c5f0332727a96c6139acbf7e3be8db",
+  "md5_functions": "5a7b53a18834798b3714cddfcbd7e404",
+  "tables_public": 60,
+  "md5_constraints": "a9eb2ca93055c76f5ff236e34faa2d97",
+  "realtime_tables": "public.bulk_ops,public.duty_lists,public.duty_low_flags,public.duty_signoffs,public.duty_tasks,public.lineup_call_ins,public.lineup_call_offs,public.lineup_labor_budgets,public.lineup_labor_targets,public.shift_duty_stations",
+  "storage_buckets": "bar-recipe-photos",
+  "tables_beverage": 46,
+  "md5_table_grants": "806417f28c2e46ea127a37c8e82c3917",
+  "md5_function_exec": "cb969f9847239982f1244c31d4573163"
+}

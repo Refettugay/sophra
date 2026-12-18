@@ -1,0 +1,16 @@
+[submodule "apps/launcher"]
+	path = apps/launcher
+	url = https://github.com/Refettugay/runsophra-launcher.git
+	branch = main
+[submodule "apps/schedule"]
+	path = apps/schedule
+	url = https://github.com/Refettugay/Sophra-Schedule-Tool.git
+	branch = main
+[submodule "apps/beverage"]
+	path = apps/beverage
+	url = https://github.com/Refettugay/Sophra-Beverage-Tool.git
+	branch = main
+[submodule "apps/website"]
+	path = apps/website
+	url = https://github.com/Refettugay/runsophra-website.git
+	branch = main

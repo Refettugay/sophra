@@ -1,0 +1,104 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { min-height: 100vh; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+  padding: 40px 24px;
+  color: #1A1A1A;
+  background: #F0F0F0;
+}
+body.spike-a { background: #FDEEEA; }
+body.spike-b { background: #E8F1FB; }
+
+.card {
+  background: #FFFFFF;
+  padding: 32px;
+  border-radius: 12px;
+  max-width: 600px;
+  margin: 0 auto;
+  border: 1px solid #E5DFD2;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6B6358;
+  margin-bottom: 12px;
+}
+
+h1 {
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  margin-bottom: 20px;
+  line-height: 1.2;
+}
+h1 .ltr {
+  display: inline-block;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: #FFFFFF;
+}
+body.spike-a h1 .ltr { background: #993C1D; }
+body.spike-b h1 .ltr { background: #185FA5; }
+
+.status {
+  font-size: 14px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+.status.signed-in {
+  background: #EAF3DE;
+  color: #27500A;
+  border: 1px solid #C0DD97;
+}
+.status.signed-out {
+  background: #FCEBEB;
+  color: #791F1F;
+  border: 1px solid #F7C1C1;
+}
+.status strong { font-weight: 500; }
+
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn {
+  display: inline-block;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid transparent;
+  font-family: inherit;
+}
+.btn-primary { background: #4A5D27; color: #F5EFE3; border-color: #4A5D27; }
+.btn-secondary { background: #FFFFFF; color: #3D2614; border-color: #E5DFD2; }
+
+form { display: flex; flex-direction: column; gap: 10px; }
+input {
+  padding: 10px 14px;
+  border: 1px solid #E5DFD2;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+}
+input:focus { border-color: #4A5D27; }
+
+.meta {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #E5DFD2;
+  font-size: 12px;
+  color: #6B6358;
+}
+.meta dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+}
+.meta dt { color: #6B6358; }
+.meta dd { color: #1A1A1A; font-family: ui-monospace, "SF Mono", monospace; word-break: break-all; }

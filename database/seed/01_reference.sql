@@ -1,0 +1,80 @@
+-- 01_reference.sql  |  REQUIRED reference data (not demo data): the app does not work without it.
+-- Safe to ship publicly: feature catalog, system measurement units, default shift colours and shift types.
+-- Source: live catalog, 2026-12-08. Run after the snapshot, before 02_demo.sql.
+
+insert into public.feature_permissions (app, feature_key, label, description, category) values
+  ('BEVERAGE', 'beverage.access', 'Access beverage app', 'Sign in to beverage.runsophra.com', 'access'),
+  ('BEVERAGE', 'beverage.inventory.view', 'View inventory', 'See on-hand stock counts', 'inventory'),
+  ('BEVERAGE', 'beverage.inventory.write', 'Update inventory', 'Record counts / receive deliveries', 'inventory'),
+  ('BEVERAGE', 'beverage.menu.edit', 'Edit drinks menu', 'Add / edit / remove menu items', 'menu'),
+  ('BEVERAGE', 'beverage.menu.view', 'View drinks menu', 'See the menu list + items', 'menu'),
+  ('BEVERAGE', 'beverage.pricing.edit', 'Edit pricing', 'Change retail prices and costs', 'pricing'),
+  ('BEVERAGE', 'beverage.pricing.view', 'View pricing hub', 'See costs and margins', 'pricing'),
+  ('BEVERAGE', 'beverage.reports.view', 'View reports', 'Sales + cost reports for the bar', 'reports'),
+  ('SCHEDULING', 'scheduling.access', 'Access scheduling app', 'Sign in to schedule.runsophra.com', 'access'),
+  ('SCHEDULING', 'scheduling.lineups.edit', 'Edit daily lineups', 'Build the daily front-of-house lineup', 'lineups'),
+  ('SCHEDULING', 'scheduling.publish', 'Publish schedules', 'Mark a week''s schedule as published', 'shifts'),
+  ('SCHEDULING', 'scheduling.requests.review', 'Review time-off requests', 'Approve or deny swap / time-off requests', 'requests'),
+  ('SCHEDULING', 'scheduling.shifts.edit', 'Edit shifts', 'Create / move / delete shifts', 'shifts'),
+  ('SCHEDULING', 'scheduling.shifts.view', 'View own shifts', 'See own published shifts on /my-shifts', 'shifts'),
+  ('SCHEDULING', 'scheduling.staff.manage', 'Manage staff', 'Add / edit / remove team members', 'team'),
+  ('SCHEDULING', 'scheduling.staff.view', 'View staff roster', 'List of team members + basic info', 'team'),
+  ('TIPS', 'tips.access', 'Access tips tool', 'Open the Tip Calculator', 'access'),
+  ('TIPS', 'tips.entry', 'Enter tip data', 'Enter daily sales/tips and roster adjustments', 'entry'),
+  ('TIPS', 'tips.manage', 'Manage tip settings', 'Edit tip rules and enable restaurants for tips', 'manage'),
+  ('TIPS', 'tips.view.all', 'View all tip payouts', 'See the full roster and every staff member''s payout', 'reports'),
+  ('TIPS', 'tips.view.own', 'View own tips', 'See your own per-day and per-period tip payouts', 'self');
+
+insert into beverage."Unit" (id, code, name, abbrev, "measureType", "baseFactor", "canPurchase", "canRecipe", "isActive", "isSystem", "sortOrder") values
+  ('cmnvb0s4v0000x0f3jc8fal1x', 'ml', 'Milliliter', 'ml', 'VOLUME', 1, true, true, true, true, 10),
+  ('cmnvb0s550001x0f3gklms1d2', 'cl', 'Centiliter', 'cl', 'VOLUME', 10, true, true, true, true, 15),
+  ('cmnvb0s5a0002x0f3x6bips88', 'L', 'Liter', 'L', 'VOLUME', 1000, true, true, true, true, 20),
+  ('cmnvb0s5h0003x0f3dkers16a', 'tsp', 'Teaspoon', 'tsp', 'VOLUME', 4.92892, false, true, true, true, 30),
+  ('cmnvb0s5n0004x0f3hpwf23vg', 'tbsp', 'Tablespoon', 'tbsp', 'VOLUME', 14.7868, false, true, true, true, 31),
+  ('cmnvb0s5v0005x0f3h3ltsu9t', 'floz', 'Fluid Ounce', 'fl oz', 'VOLUME', 29.5735, true, true, true, true, 40),
+  ('cmnvb0s610006x0f3mxnwxdnh', 'cup', 'Cup', 'cup', 'VOLUME', 236.588, false, true, true, true, 50),
+  ('cmnvb0s680007x0f3wvryg1tj', 'pt', 'Pint', 'pt', 'VOLUME', 473.176, true, true, true, true, 60),
+  ('cmnvb0s6e0008x0f3v1ibewbq', 'qt', 'Quart', 'qt', 'VOLUME', 946.353, true, true, true, true, 70),
+  ('cmnvb0s6l0009x0f3ovzxjovq', 'gal', 'Gallon', 'gal', 'VOLUME', 3785.41, true, true, true, true, 80),
+  ('cmnvcu03e0000m8f3m9itg1m0', 'keg_full', 'Full Keg (15.5 gal)', 'full keg', 'VOLUME', 58670, true, false, true, true, 85),
+  ('cmnvcu03y0001m8f3nqj5ls4r', 'keg_quarter', 'Quarter Keg (7.75 gal)', '1/4 keg', 'VOLUME', 29337, true, false, true, true, 86),
+  ('cmnvcu0460002m8f3clt7km4e', 'keg_sixth', 'Sixth Keg (5.16 gal)', '1/6 keg', 'VOLUME', 19533, true, false, true, true, 87),
+  ('cmnvcu04e0003m8f31o969sq9', 'keg_mini', 'Mini Keg (1.32 gal)', 'mini keg', 'VOLUME', 5000, true, false, true, true, 88),
+  ('cmnvb0s6r000ax0f38uvwxlv8', 'dash', 'Dash', 'dash', 'VOLUME', 0.6, false, true, true, true, 90),
+  ('cmnvb0s6y000bx0f3gt2ul5v8', 'barspoon', 'Barspoon', 'bsp', 'VOLUME', 3.7, false, true, true, true, 91),
+  ('cmnvb0s77000cx0f3nt2qt6ip', 'splash', 'Splash', 'splash', 'VOLUME', 7.4, false, true, true, true, 92),
+  ('cmnvb0s7e000dx0f3ypy7jvxm', 'rinse', 'Rinse', 'rinse', 'VOLUME', 1.5, false, true, true, true, 93),
+  ('cmnvb0s7l000ex0f3jidl49ig', 'drop', 'Drop', 'drop', 'VOLUME', 0.05, false, true, true, true, 94),
+  ('cmnvb0s7r000fx0f3789kebf1', 'jigger', 'Jigger (1.5 oz)', 'jig', 'VOLUME', 44.3603, false, true, true, true, 95),
+  ('cmnvb0s81000gx0f3qeo4z36e', 'pony', 'Pony (1 oz)', 'pony', 'VOLUME', 29.5735, false, true, true, true, 96),
+  ('cmnvb0s8k000jx0f3nuamf9l0', 'mg', 'Milligram', 'mg', 'WEIGHT', 0.001, false, true, true, true, 99),
+  ('cmnvb0s87000hx0f3ayi9cjdx', 'g', 'Gram', 'g', 'WEIGHT', 1, true, true, true, true, 100),
+  ('cmnvb0s8d000ix0f3jtxzmoml', 'kg', 'Kilogram', 'kg', 'WEIGHT', 1000, true, true, true, true, 110),
+  ('cmnvb0s8q000kx0f31vgpyk2a', 'oz_wt', 'Ounce (weight)', 'oz', 'WEIGHT', 28.3495, true, true, true, true, 120),
+  ('cmnvb0s8w000lx0f38o3gsal0', 'lb', 'Pound', 'lb', 'WEIGHT', 453.592, true, true, true, true, 130),
+  ('cmnvb0s93000mx0f3suwulhpf', 'each', 'Each', 'ea', 'COUNT', 1, true, true, true, true, 200),
+  ('cmnvb0s9b000nx0f38hn7sbiw', 'piece', 'Piece', 'pc', 'COUNT', 1, true, true, true, true, 201),
+  ('cmnvb0s9i000ox0f3rygyaapf', 'slice', 'Slice', 'slice', 'COUNT', 1, false, true, true, true, 202),
+  ('cmnvb0s9o000px0f3pqvwho25', 'wedge', 'Wedge', 'wedge', 'COUNT', 1, false, true, true, true, 203),
+  ('cmnvb0s9u000qx0f30gchjlq0', 'sprig', 'Sprig', 'sprig', 'COUNT', 1, false, true, true, true, 204),
+  ('cmnvb0sa1000rx0f3mra0op3s', 'leaf', 'Leaf', 'leaf', 'COUNT', 1, false, true, true, true, 205),
+  ('cmnvb0sa9000sx0f30figrmn6', 'dozen', 'Dozen', 'doz', 'COUNT', 12, true, false, true, true, 210),
+  ('cmnvb0sae000tx0f3baxoklns', 'bunch', 'Bunch', 'bunch', 'COUNT', 1, true, true, true, true, 220),
+  ('cmnvb0sal000ux0f3tqfiipkp', 'bundle', 'Bundle', 'bundle', 'COUNT', 1, true, false, true, true, 221),
+  ('cmnvb0sb0000vx0f3z4nzhzbd', 'wheel', 'Wheel (citrus)', 'wheel', 'COUNT', 1, false, true, true, true, 230),
+  ('cmnvb0sb7000wx0f3aqxw6eg5', 'peel', 'Peel / Twist', 'peel', 'COUNT', 1, false, true, true, true, 231);
+
+insert into public.shift_color_settings (id, colors) values
+  (1, '{"lunch": "#5B9BD5", "lunch_oc": "#BDD7EE", "dinner_oc": "#FFF2CC", "dinner_late": "#FFA94D", "dinner_early": "#FFD966"}'::jsonb);
+
+insert into public.shift_types (name, default_start_time, default_end_time, color, sort_order, active) values
+  ('Dinner-TRAINIG', '16:15:00', '22:00:00', '#64748b', 0, true),
+  ('Lunch-TRAINING', '11:30:00', '15:00:00', '#64748b', 0, true),
+  ('Breakfast', '07:00:00', '11:00:00', '#64748b', 1, true),
+  ('Brunch', '10:00:00', '14:00:00', '#64748b', 2, true),
+  ('Lunch', '11:30:00', '15:00:00', '#64748b', 3, true),
+  ('Lunch On-Call', '11:00:00', '15:00:00', '#64748b', 4, true),
+  ('Dinner', '16:15:00', '22:30:00', '#64748b', 5, true),
+  ('Dinner On-Call', '16:15:00', '22:30:00', '#64748b', 6, true),
+  ('Late Night', '22:00:00', '02:00:00', '#64748b', 7, true),
+  ('Double', '11:00:00', '23:00:00', '#64748b', 8, true);
