@@ -14,15 +14,23 @@ jobs:
   bump:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      HAS_TOKEN: ${{ secrets.SUBMODULE_TOKEN != '' }}
     steps:
+      - name: Skip when SUBMODULE_TOKEN is not set
+        if: env.HAS_TOKEN != 'true'
+        run: echo "SUBMODULE_TOKEN not set; nothing to do."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TOKEN == 'true'
         with:
           submodules: recursive
           token: ${{ secrets.SUBMODULE_TOKEN }}
           persist-credentials: false
       - name: Move each submodule to its main
+        if: env.HAS_TOKEN == 'true'
         run: git submodule update --remote --checkout
       - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        if: env.HAS_TOKEN == 'true'
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
           branch: bot/bump-apps

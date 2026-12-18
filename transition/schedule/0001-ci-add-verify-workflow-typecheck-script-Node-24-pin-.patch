@@ -1,0 +1,412 @@
+From f567e640cef3acc1c777b056ce6fae8c6313e774 Mon Sep 17 00:00:00 2001
+From: Refettugay <refettugay@gmail.com>
+Date: Fri, 18 Dec 2026 13:10:06 -0800
+Subject: [PATCH] ci: add verify workflow, typecheck script, Node 24 pin, lint
+ baseline, README
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .env.example             |  43 +++++++++++----
+ .github/dependabot.yml   |  10 ++++
+ .github/workflows/ci.yml |  57 ++++++++++++++++++++
+ .nvmrc                   |   1 +
+ README.md                | 111 ++++++++++++++++-----------------------
+ eslint-suppressions.json |  95 +++++++++++++++++++++++++++++++++
+ package.json             |   1 +
+ 7 files changed, 243 insertions(+), 75 deletions(-)
+ create mode 100644 .github/dependabot.yml
+ create mode 100644 .github/workflows/ci.yml
+ create mode 100644 .nvmrc
+ create mode 100644 eslint-suppressions.json
+
+diff --git a/.env.example b/.env.example
+index 1161934..ce1610a 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,13 +1,36 @@
+-# Copy this file to .env.local and fill in your values from the Supabase + Resend dashboards.
++# Copy to .env.local and fill in. Every variable the code reads is listed here.
++# Real values live in Vercel (Project > Settings > Environment Variables) and your password manager.
++# NEXT_PUBLIC_* values are baked in at BUILD time: change one, redeploy.
+ 
+-# Supabase Project Settings → API
+-NEXT_PUBLIC_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR-PUBLISHABLE-OR-ANON-KEY
++# ---- Supabase (same project as the Launcher and Beverage) ------------------------------------
++# Supabase > Project Settings > API
++NEXT_PUBLIC_SUPABASE_URL=
++NEXT_PUBLIC_SUPABASE_ANON_KEY=
++# SERVER ONLY. Bypasses RLS. Needed by the tip writers, kiosk and offboarding. Never expose to the browser.
++SUPABASE_SERVICE_ROLE_KEY=
+ 
+-# Resend dashboard → API Keys (https://resend.com/api-keys)
+-RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxxxxxx
++# ---- Cross-app URLs and sign-in cookie -------------------------------------------------------
++# Production: ".runsophra.com" (leading dot) so one login works on app./schedule./beverage.
++# Local dev: leave EMPTY so the cookie stays on localhost.
++NEXT_PUBLIC_COOKIE_DOMAIN=
++# This app's own base URL (used to build absolute links). Local: http://localhost:3000
++NEXT_PUBLIC_SITE_URL=
++# Where unauthenticated users go to sign in. Defaults to production if empty. Local: http://localhost:3001
++NEXT_PUBLIC_LAUNCHER_URL=
++NEXT_PUBLIC_BEVERAGE_URL=
+ 
+-# The "from" address used when emailing staff their weekly schedule.
+-# Until you verify your own domain on Resend, you must use the shared sender below
+-# (and you can only send TO the email address you registered with Resend).
+-EMAIL_FROM=Shift Scheduler <onboarding@resend.dev>
++# ---- Email (Resend) --------------------------------------------------------------------------
++# https://resend.com/api-keys. Until your own domain is verified, use Resend's shared sender and
++# send only to the address you registered with.
++RESEND_API_KEY=
++EMAIL_FROM=
++# "on" re-enables the weekly schedule digest emails sent at Publish. Off by default.
++SCHEDULE_PUBLISH_EMAILS=
++
++# ---- Optional --------------------------------------------------------------------------------
++# Only for the AI scheduling-rules interview (/scheduling-rules/interview). Feature errors clearly if unset.
++ANTHROPIC_API_KEY=
++# "false" turns off smart refresh (idle iPads keep polling). Leave empty for the default (on).
++NEXT_PUBLIC_SMART_REFRESH=
++# Server time zone for date maths. Production runs in UTC; tests pin America/Los_Angeles.
++TZ=
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+new file mode 100644
+index 0000000..5be15e0
+--- /dev/null
++++ b/.github/dependabot.yml
+@@ -0,0 +1,10 @@
++version: 2
++updates:
++  # Keeps the SHA-pinned actions in .github/workflows current. App dependencies are updated by hand.
++  - package-ecosystem: github-actions
++    directory: /
++    schedule:
++      interval: weekly
++    groups:
++      actions:
++        patterns: ["*"]
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..056c012
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,57 @@
++name: CI
++
++# Gate for every pull request and every push to main. Required status check: "verify".
++on:
++  pull_request:
++  push:
++    branches: [main]
++  workflow_dispatch:
++
++concurrency:
++  group: ci-${{ github.ref }}
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++
++permissions:
++  contents: read
++
++jobs:
++  verify:
++    name: verify
++    runs-on: ubuntu-24.04
++    timeout-minutes: 20
++    env:
++      CI: true
++      NEXT_TELEMETRY_DISABLED: 1
++      # Placeholder build-time values only. Real secrets never belong in CI for this repo.
++      NEXT_PUBLIC_SUPABASE_URL: https://ci.invalid
++      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
++      SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key
++      NEXT_PUBLIC_SITE_URL: http://localhost:3000
++      TZ: America/Los_Angeles
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version-file: .nvmrc
++          cache: npm
++
++      - name: Install (exact lockfile)
++        run: npm ci
++
++      - name: Lint (new problems only; baseline in eslint-suppressions.json)
++        run: npm run lint
++
++      - name: Type check
++        run: npm run typecheck
++
++      - name: Unit tests (Vitest)
++        run: npm test
++
++      - name: Tip engine tests (Node)
++        run: npm run test:node
++
++      - name: Production build
++        run: npm run build
+diff --git a/.nvmrc b/.nvmrc
+new file mode 100644
+index 0000000..a45fd52
+--- /dev/null
++++ b/.nvmrc
+@@ -0,0 +1 @@
++24
+diff --git a/README.md b/README.md
+index 960a67e..8c78ab8 100644
+--- a/README.md
++++ b/README.md
+@@ -1,86 +1,67 @@
+-# Shift Scheduler
++# Sophra Schedule (schedule.runsophra.com)
+ 
+-Web app for building weekly shift schedules, letting staff see their shifts on
+-their phones, and tracking labor cost. Built for Meyhouse but works for any
+-small restaurant.
++Staff scheduling, daily lineups, the Tips calculator and the Team Kiosk (iPad). One of four Sophra repos; the parent repo [`sophra`](https://github.com/Refettugay/sophra) pins them together and owns the database bootstrap.
+ 
+----
++| | |
++|---|---|
++| Stack | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Supabase (Postgres + Auth), Resend |
++| Hosting | Vercel project `shift-scheduler`, Node 24, auto-deploys from `main` |
++| Data | Supabase `public` schema (shared with Launcher and Beverage) |
++| Sign-in | One Supabase session cookie shared across `*.runsophra.com`; roles come from `public.profiles` |
+ 
+-## First-time setup (do this once)
++> Next.js 16 has breaking changes from older versions. Read the matching guide in `node_modules/next/dist/docs/` before changing framework-level code (see `AGENTS.md`).
+ 
+-### 1. Stop OneDrive from syncing dev files
++## Run it locally
+ 
+-This folder lives in OneDrive. OneDrive trying to sync `node_modules` (~30,000
+-tiny files) will corrupt the install and slow your computer to a crawl.
++Prerequisites: Node 24 (`.nvmrc`) and a Supabase project with the Sophra schema. For a fresh project, follow `database/README.md` in the parent repo first.
+ 
+-**Fix:** in File Explorer, right-click each of these folders and choose
+-"Free up space" — this stops OneDrive from uploading them:
+-
+-- `node_modules`
+-- `.next`
+-
+-(They'll regenerate locally as you work, just not synced.)
+-
+-### 2. Create a free Supabase project
+-
+-1. Go to https://supabase.com → "Start your project" → sign in with GitHub.
+-2. Click **New Project**, name it `shift-scheduler`, pick any region close to you,
+-   and create a strong DB password (save it somewhere safe).
+-3. Wait ~2 minutes for it to provision.
+-4. Open the **SQL Editor** (left sidebar), click **New query**, paste the entire
+-   contents of `supabase/migrations/0001_init.sql`, and click **Run**.
+-5. Open **Project Settings → API**. Copy:
+-   - `Project URL`
+-   - `anon public` key
+-
+-### 3. Connect this app to Supabase
+-
+-In this folder, copy `.env.example` to a new file called `.env.local`, then paste
+-the values from step 2.5:
+-
+-```
+-NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
+-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGc...
++```powershell
++npm ci
++copy .env.example .env.local   # then fill in the Supabase URL, anon key and service-role key
++npm run dev                    # http://localhost:3000
+ ```
+ 
+-### 4. Run the app
+-
+-```bash
+-npm run dev
+-```
++Leave `NEXT_PUBLIC_COOKIE_DOMAIN` empty locally. Run the Launcher on `:3001` if you want the real sign-in redirect.
+ 
+-Open http://localhost:3000 in your browser.
++## Commands
+ 
+-**The first email that signs up becomes the owner.** Use your own email first.
+-Everyone after that becomes staff. (Staff can be promoted to manager from the
+-Staff page.)
++| Command | What it does |
++|---|---|
++| `npm run dev` / `build` / `start` | Next.js dev server, production build, serve the build |
++| `npm run lint` | ESLint. Existing problems are baselined in `eslint-suppressions.json`; only **new** ones fail |
++| `npm run typecheck` | `tsc --noEmit` |
++| `npm test` | Vitest + Testing Library (components, helpers). Server actions and portals are mocked |
++| `npm run test:node` | Plain-Node suites for the tip engines and kiosk rules (`tests-node/`). Run one with e.g. `npm run test:tips` |
+ 
+----
++CI (`.github/workflows/ci.yml`, required check **verify**) runs: install, lint, typecheck, `npm test`, `npm run test:node`, build.
+ 
+-## Daily use
++## What is where
+ 
+-- Sign in via magic link (no password — Supabase emails you a one-tap link).
+-- Owner: drag shifts onto the weekly grid, click "Publish Week" to email staff.
+-- Staff: see your shifts, set availability, request time off / shift swaps.
++| Path | Purpose |
++|---|---|
++| `src/app/(owner)/` | Manager screens: schedule, lineups, staff, templates, requests, reports, settings, scheduling rules, side duties, clock fixes |
++| `src/app/(tips)/tips/` | Tip calculator UI (Palo Alto and Meze engines), approvals, payout report, history |
++| `src/app/tip-entry/[token]/` | Team Kiosk: PIN pad, my schedule, tip entry, clock fixes, side duties, request off |
++| `src/lib/tip-math.ts`, `pa-resolve.ts` | Pure tip engines (no React/server imports). Covered by `tests-node/` |
++| `src/lib/tips.ts`, `tip-entry.ts` | Tips data access; writers call SQL functions with the service-role client |
++| `src/lib/supabase/` | Browser, server, admin (service role) and middleware clients; `proxy.ts` refreshes the session on every request |
++| `src/lib/permissions.ts`, `tips-access.ts` | Feature-permission resolution. Server actions re-check permissions; UI flags are never trusted |
++| `supabase/migrations/` | Historical SQL migrations 0001-0094, each with a `.rollback.sql` twin. Reference only for a fresh DB (see below) |
+ 
+----
++## Data processing in one paragraph
+ 
+-## Deploying (later)
++Managers build and publish shifts (`shifts`, `schedule_publishes.snapshot`). Staff enter sales and tips on the kiosk; managers type Toast totals by hand (`tip_period_toast_totals`). `tip_rules.calc_model` (`palo_alto` or `meze`) picks the engine in `tip-math.ts`: kitchen cut = min(net sales x kitchen %, tips), the rest is pooled and split by role weight. Anomaly checks flag odd entries, approving a day locks it, and finalizing freezes a `tip_periods` snapshot. Nothing is pulled from Toast automatically.
+ 
+-When ready to share with staff, deploy to Vercel:
++## Environment variables
+ 
+-1. Push this folder to a GitHub repo.
+-2. Go to https://vercel.com → "Import Project" → pick the repo.
+-3. Add the same two `NEXT_PUBLIC_*` env vars in Vercel project settings.
+-4. Done — share the Vercel URL with staff. 
++See `.env.example` (every variable the code reads, with notes). Secrets: `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `ANTHROPIC_API_KEY` are server-only.
+ 
+----
++## Database changes
+ 
+-## Stack
++New changes are SQL files applied to Supabase by hand (SQL editor or MCP), then recorded in the parent repo under `database/migrations/` and `database/fingerprint.json`. A fresh database is built from the parent repo's `database/snapshot/`, **not** by replaying `supabase/migrations/`: the live history diverged from these files (duplicate and missing numbers, changes applied directly in Supabase).
+ 
+-- Next.js 16 (App Router) + TypeScript + Tailwind v4
+-- Supabase (Auth + Postgres + RLS)
+-- @dnd-kit/core for drag-drop
+-- date-fns for week math
+-- Resend (later) for publish notifications
++## Gotchas
+ 
++- Tip screens poll, they do not stream. Smart refresh pauses idle iPads after 10 minutes (`NEXT_PUBLIC_SMART_REFRESH=false` disables it).
++- Old finalized tip snapshots keep the rules they were finalized with. Do not recompute them.
++- The kiosk has no login: access is a per-location token in the URL plus a 4-digit PIN. There is no lockout by design.
+diff --git a/eslint-suppressions.json b/eslint-suppressions.json
+new file mode 100644
+index 0000000..dda3fae
+--- /dev/null
++++ b/eslint-suppressions.json
+@@ -0,0 +1,95 @@
++{
++  "src/app/(owner)/lineups/LineupCard.tsx": {
++    "react-hooks/purity": {
++      "count": 5
++    },
++    "react-hooks/set-state-in-effect": {
++      "count": 3
++    }
++  },
++  "src/app/(owner)/lineups/LineupClient.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    }
++  },
++  "src/app/(owner)/lineups/ShiftLabelPicker.tsx": {
++    "react/no-unescaped-entities": {
++      "count": 1
++    }
++  },
++  "src/app/(owner)/reports/ReportTable.tsx": {
++    "react-hooks/purity": {
++      "count": 1
++    }
++  },
++  "src/app/(owner)/schedule/ScheduleClient.tsx": {
++    "react-hooks/purity": {
++      "count": 2
++    },
++    "react-hooks/refs": {
++      "count": 1
++    },
++    "react-hooks/set-state-in-effect": {
++      "count": 2
++    }
++  },
++  "src/app/(owner)/schedule/TemplateToolbarButtons.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 2
++    }
++  },
++  "src/app/(owner)/schedule/page.tsx": {
++    "react-hooks/purity": {
++      "count": 1
++    }
++  },
++  "src/app/(tips)/tips/PaloAltoCalculator.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 2
++    }
++  },
++  "src/app/(tips)/tips/PeriodPeopleTable.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    },
++    "react-hooks/static-components": {
++      "count": 9
++    }
++  },
++  "src/app/(tips)/tips/TipCalculator.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 3
++    }
++  },
++  "src/app/(tips)/tips/ToastComparison.tsx": {
++    "react-hooks/refs": {
++      "count": 1
++    },
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    }
++  },
++  "src/app/(tips)/tips/usePeriodChecks.ts": {
++    "react-hooks/refs": {
++      "count": 3
++    },
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    }
++  },
++  "src/components/MobileRouteGuard.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    }
++  },
++  "src/components/MobileToolSwitcher.tsx": {
++    "@next/next/no-html-link-for-pages": {
++      "count": 1
++    }
++  },
++  "src/lib/useFieldState.ts": {
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    }
++  }
++}
+\ No newline at end of file
+diff --git a/package.json b/package.json
+index 5acd2c4..5691243 100644
+--- a/package.json
++++ b/package.json
+@@ -7,6 +7,7 @@
+     "build": "next build",
+     "start": "next start",
+     "lint": "eslint",
++    "typecheck": "tsc --noEmit",
+     "test:tips": "node --import ./tests-node/register-ts.mjs tests-node/pa-tip-math.test.mjs",
+     "test:sv": "node --import ./tests-node/register-ts.mjs tests-node/sv-tip-math.test.mjs",
+     "test:tip-entry": "node --import ./tests-node/register-ts.mjs tests-node/tip-entry.test.mjs",
+-- 
+2.53.0.windows.2
+

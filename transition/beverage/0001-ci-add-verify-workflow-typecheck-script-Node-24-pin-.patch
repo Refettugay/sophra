@@ -1,0 +1,483 @@
+From 26975c7f14708d101765c5a2a17b057183efa6a1 Mon Sep 17 00:00:00 2001
+From: Refettugay <refettugay@gmail.com>
+Date: Fri, 18 Dec 2026 13:10:06 -0800
+Subject: [PATCH 1/2] ci: add verify workflow, typecheck script, Node 24 pin,
+ lint baseline, README
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .github/dependabot.yml   |  10 ++
+ .github/workflows/ci.yml |  55 ++++++++
+ .nvmrc                   |   1 +
+ README.md                |  75 +++++++----
+ eslint-suppressions.json | 263 +++++++++++++++++++++++++++++++++++++++
+ package.json             |   1 +
+ 6 files changed, 383 insertions(+), 22 deletions(-)
+ create mode 100644 .github/dependabot.yml
+ create mode 100644 .github/workflows/ci.yml
+ create mode 100644 .nvmrc
+ create mode 100644 eslint-suppressions.json
+
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+new file mode 100644
+index 0000000..5be15e0
+--- /dev/null
++++ b/.github/dependabot.yml
+@@ -0,0 +1,10 @@
++version: 2
++updates:
++  # Keeps the SHA-pinned actions in .github/workflows current. App dependencies are updated by hand.
++  - package-ecosystem: github-actions
++    directory: /
++    schedule:
++      interval: weekly
++    groups:
++      actions:
++        patterns: ["*"]
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..2599186
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,55 @@
++name: CI
++
++# Gate for every pull request and every push to main. Required status check: "verify".
++on:
++  pull_request:
++  push:
++    branches: [main]
++  workflow_dispatch:
++
++concurrency:
++  group: ci-${{ github.ref }}
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++
++permissions:
++  contents: read
++
++jobs:
++  verify:
++    name: verify
++    runs-on: ubuntu-24.04
++    timeout-minutes: 20
++    env:
++      CI: true
++      NEXT_TELEMETRY_DISABLED: 1
++      # Placeholder build-time values only. Real secrets never belong in CI for this repo.
++      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=beverage
++      NEXT_PUBLIC_SUPABASE_URL: https://ci.invalid
++      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version-file: .nvmrc
++          cache: npm
++
++      - name: Install (exact lockfile)
++        run: npm ci
++
++      - name: Lint (new problems only; baseline in eslint-suppressions.json)
++        run: npm run lint
++
++      - name: Type check
++        run: npm run typecheck
++
++      - name: Recipe maths tests
++        run: npm run test:recipes
++
++      - name: Search tests
++        run: npm run test:search
++
++      - name: Production build
++        run: npm run build
+diff --git a/.nvmrc b/.nvmrc
+new file mode 100644
+index 0000000..a45fd52
+--- /dev/null
++++ b/.nvmrc
+@@ -0,0 +1 @@
++24
+diff --git a/README.md b/README.md
+index e215bc4..a74b943 100644
+--- a/README.md
++++ b/README.md
+@@ -1,36 +1,67 @@
+-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
++# Sophra Beverage (beverage.runsophra.com)
+ 
+-## Getting Started
++Bar and restaurant inventory, ordering, costing and pricing, sales and cover imports, and the bar recipe book. One of four Sophra repos; the parent repo [`sophra`](https://github.com/Refettugay/sophra) pins them together and owns the database bootstrap. (The Vercel project is still named `meyhouse-wine-tools`.)
+ 
+-First, run the development server:
++| | |
++|---|---|
++| Stack | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, shadcn/base-ui, Prisma 7 (`@prisma/adapter-pg`), Supabase Auth |
++| Hosting | Vercel project `meyhouse-wine-tools`, Node 24, auto-deploys from `main` |
++| Data | Supabase `beverage` schema via Prisma. People, locations and roles are read from the `public` schema (Schedule) |
++| Sign-in | Shared Supabase cookie; `requireAuth()` in `src/lib/session.ts` reads `public.profiles` on every request |
+ 
+-```bash
+-npm run dev
+-# or
+-yarn dev
+-# or
+-pnpm dev
+-# or
+-bun dev
++> Next.js 16 has breaking changes from older versions. Read the matching guide in `node_modules/next/dist/docs/` before changing framework-level code (see `AGENTS.md`).
++
++## Run it locally
++
++Prerequisites: Node 24 (`.nvmrc`) and a Supabase project with the Sophra schema (parent repo, `database/README.md`).
++
++```powershell
++npm ci                       # also runs `prisma generate` (postinstall)
++copy .env.example .env       # Prisma reads .env; fill DATABASE_URL and the Supabase keys
++npm run dev                  # http://localhost:3002
+ ```
+ 
+-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
++Use the **direct** database URL (port 5432) for local Prisma commands and the **pooler** URL (6543) on Vercel.
++
++## Commands
++
++| Command | What it does |
++|---|---|
++| `npm run dev` / `build` / `start` | Dev server on :3002; production build (`prisma generate && next build`); serve the build |
++| `npm run lint` | ESLint. Existing problems are baselined in `eslint-suppressions.json`; only **new** ones fail |
++| `npm run typecheck` | `tsc --noEmit` |
++| `npm run test:recipes` | Recipe cost maths (`scripts/test-recipe-calc.ts`) |
++| `npm run test:search` | Search normalisation tests |
++| `npm run db:push` | `prisma db push`. Dev databases only, never production |
+ 
+-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
++CI (`.github/workflows/ci.yml`, required check **verify**): install, lint, typecheck, both test scripts, build. Placeholder env values are used; nothing talks to a real database.
+ 
+-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
++## What is where
+ 
+-## Learn More
++| Path | Purpose |
++|---|---|
++| `src/app/dashboard/` | Manager screens: inventory and counts, orders (cart, review, merged), products and ingredients, recipes, pricing hub, Finans Lab (sales, covers, budget, KPIs), settings, kiosk changes |
++| `src/app/count/[token]` | Beverage Kiosk (staff counts and order requests, token + PIN) |
++| `src/app/bar/[token]` | Bar Recipe Book (group link; owners always in) |
++| `src/lib/actions/` | Server actions (`'use server'`): sales and covers upload, ordering, pricing, vendors, recipes, kiosk permissions |
++| `src/lib/sales/` | Toast PMIX CSV parser and fuzzy matcher (POS item name to ingredient or recipe) |
++| `src/lib/inventory/theoretical-usage.ts` | Theoretical usage from matched sales since the last count |
++| `src/lib/covers/opentable-parser.ts` | OpenTable reservations CSV to daily covers (no guest names stored) |
++| `src/lib/ordering-math.ts` | `short = par - count`; bottles = ceil, cases = ceil(short / case size) |
++| `prisma/schema.prisma`, `prisma/migrations/` | Prisma models and history. Some tables, RLS and checks were added as hand-written SQL directly in Supabase |
++| `prisma/*.ts` | One-off import and clean-up scripts used during the original data load. Not part of the build; do not run on production without reading them |
+ 
+-To learn more about Next.js, take a look at the following resources:
++## How uploads work
+ 
+-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
+-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
++Toast `All levels.csv` is read whole in the browser, parsed and matched on the server (`previewUpload`), reviewed by a person, then written with `createMany` (`saveSnapshot`) behind a duplicate guard on org + location + exact period. Server actions are capped at 2 MB (`next.config.ts`), so upload by period. Nothing streams and nothing runs in the background.
+ 
+-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
++## Environment variables
+ 
+-## Deploy on Vercel
++See `.env.example`. `DATABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are server-only. Feature flags (`NEXT_PUBLIC_*` set to `off`) are baked in at build time: change one, redeploy.
+ 
+-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
++## Gotchas
+ 
+-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
++- Single-tenant today: the code always uses the oldest `Organization` row (`getMeyhouseOrg()`).
++- `Location.scheduleLocationId` points at `public.locations.id` but is **not** a foreign key (see parent repo `database/DEPENDENCIES.md`).
++- Bar Recipe Book stores are hard-coded (`meyhouse`, `meze-kebab`); it has no organization or location column.
++- Theoretical usage reads 0 until a sales snapshot dated on or after a count exists.
+diff --git a/eslint-suppressions.json b/eslint-suppressions.json
+new file mode 100644
+index 0000000..95c3966
+--- /dev/null
++++ b/eslint-suppressions.json
+@@ -0,0 +1,263 @@
++{
++  "_list_users.js": {
++    "@typescript-eslint/no-require-imports": {
++      "count": 1
++    }
++  },
++  "check-db.js": {
++    "@typescript-eslint/no-require-imports": {
++      "count": 1
++    }
++  },
++  "prisma/apply-order-units.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "prisma/apply-prices-smart.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/apply-prices-v2.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "prisma/assign-storage-areas.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/check-arette.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/check-cases.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/check-desired.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/clean-names.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/clear-test-data.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/compare-half-bottle-prices.ts": {
++    "prefer-const": {
++      "count": 1
++    }
++  },
++  "prisma/enable-merged-cart.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/find-duplicates.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/fix-desired-and-well.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    },
++    "prefer-const": {
++      "count": 1
++    }
++  },
++  "prisma/fix-product-types.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/import-inventory.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "prisma/list-categories.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/merge-duplicates-v2.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 3
++    }
++  },
++  "prisma/merge-duplicates.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "prisma/merge-garnish-to-produce.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/migrate-to-uom.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/migrate-vendors.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/seed-full-test-data.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/seed-housemade-category.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/seed-keg-units.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/seed-test-counts.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/seed-units.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "prisma/seed.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 3
++    }
++  },
++  "prisma/test-query.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "prisma/update-prices.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 3
++    }
++  },
++  "prisma/verify-case-units.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "reset-password.js": {
++    "@typescript-eslint/no-require-imports": {
++      "count": 3
++    }
++  },
++  "src/components/finans-lab/pricing-tool-table.tsx": {
++    "react-hooks/static-components": {
++      "count": 6
++    }
++  },
++  "src/components/inventory/count-and-order-form.tsx": {
++    "react-hooks/preserve-manual-memoization": {
++      "count": 2
++    }
++  },
++  "src/components/inventory/inventory-view.tsx": {
++    "react-hooks/static-components": {
++      "count": 4
++    }
++  },
++  "src/components/inventory/order-history-list.tsx": {
++    "react-hooks/purity": {
++      "count": 1
++    }
++  },
++  "src/components/layout/mobile-tool-switcher.tsx": {
++    "@next/next/no-html-link-for-pages": {
++      "count": 1
++    }
++  },
++  "src/components/pricing-hub/beverage-pricing-table.tsx": {
++    "react-hooks/static-components": {
++      "count": 6
++    }
++  },
++  "src/components/product/database-list.tsx": {
++    "react-hooks/static-components": {
++      "count": 4
++    }
++  },
++  "src/components/product/product-form-v2.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    },
++    "react-hooks/preserve-manual-memoization": {
++      "count": 2
++    }
++  },
++  "src/components/product/product-form.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "src/components/product/products-list.tsx": {
++    "react-hooks/static-components": {
++      "count": 4
++    }
++  },
++  "src/components/product/unified-products-page.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 18
++    }
++  },
++  "src/components/recipe/recipe-edit-form.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "src/components/recipe/recipe-form.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "src/components/recipe/sub-recipe-form.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 4
++    }
++  },
++  "src/components/settings/categories-manager.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 2
++    }
++  },
++  "src/components/settings/units-manager.tsx": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  },
++  "src/components/vendor/add-vendor-drawer.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    }
++  },
++  "src/lib/actions/email-orders.ts": {
++    "@typescript-eslint/no-explicit-any": {
++      "count": 1
++    }
++  }
++}
+\ No newline at end of file
+diff --git a/package.json b/package.json
+index c81505b..dfa06af 100644
+--- a/package.json
++++ b/package.json
+@@ -7,6 +7,7 @@
+     "build": "prisma generate && next build",
+     "start": "next start -p 3002",
+     "lint": "eslint",
++    "typecheck": "tsc --noEmit",
+     "postinstall": "prisma generate",
+     "db:push": "prisma db push",
+     "db:migrate-from-sqlite": "tsx prisma/migrate-sqlite-to-postgres.ts",
+-- 
+2.53.0.windows.2
+

@@ -1,0 +1,235 @@
+From 882e1b9023ec37bc9e1cc4fec40cffe8f0e25bde Mon Sep 17 00:00:00 2001
+From: Refettugay <refettugay@gmail.com>
+Date: Fri, 18 Dec 2026 13:10:05 -0800
+Subject: [PATCH 1/2] ci: add verify workflow, typecheck script, Node 24 pin,
+ lint baseline, README
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ .github/dependabot.yml   | 10 ++++++++
+ .github/workflows/ci.yml | 50 +++++++++++++++++++++++++++++++++++++
+ .nvmrc                   |  1 +
+ README.md                | 54 ++++++++++++++++++++++++++++++++++++++++
+ eslint-suppressions.json | 25 +++++++++++++++++++
+ eslint.config.mjs        | 18 ++++++++++++++
+ package.json             |  3 ++-
+ 7 files changed, 160 insertions(+), 1 deletion(-)
+ create mode 100644 .github/dependabot.yml
+ create mode 100644 .github/workflows/ci.yml
+ create mode 100644 .nvmrc
+ create mode 100644 README.md
+ create mode 100644 eslint-suppressions.json
+ create mode 100644 eslint.config.mjs
+
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+new file mode 100644
+index 0000000..5be15e0
+--- /dev/null
++++ b/.github/dependabot.yml
+@@ -0,0 +1,10 @@
++version: 2
++updates:
++  # Keeps the SHA-pinned actions in .github/workflows current. App dependencies are updated by hand.
++  - package-ecosystem: github-actions
++    directory: /
++    schedule:
++      interval: weekly
++    groups:
++      actions:
++        patterns: ["*"]
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..85fb726
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,50 @@
++name: CI
++
++# Gate for every pull request and every push to main. Required status check: "verify".
++on:
++  pull_request:
++  push:
++    branches: [main]
++  workflow_dispatch:
++
++concurrency:
++  group: ci-${{ github.ref }}
++  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
++
++permissions:
++  contents: read
++
++jobs:
++  verify:
++    name: verify
++    runs-on: ubuntu-24.04
++    timeout-minutes: 20
++    env:
++      CI: true
++      NEXT_TELEMETRY_DISABLED: 1
++      # Placeholder build-time values only. Real secrets never belong in CI for this repo.
++      NEXT_PUBLIC_SUPABASE_URL: https://ci.invalid
++      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
++      SUPABASE_SERVICE_ROLE_KEY: ci-service-role-key
++      NEXT_PUBLIC_SITE_URL: http://localhost:3001
++    steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          persist-credentials: false
++
++      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
++        with:
++          node-version-file: .nvmrc
++          cache: npm
++
++      - name: Install (exact lockfile)
++        run: npm ci
++
++      - name: Lint (new problems only; baseline in eslint-suppressions.json)
++        run: npm run lint
++
++      - name: Type check
++        run: npm run typecheck
++
++      - name: Production build
++        run: npm run build
+diff --git a/.nvmrc b/.nvmrc
+new file mode 100644
+index 0000000..a45fd52
+--- /dev/null
++++ b/.nvmrc
+@@ -0,0 +1 @@
++24
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..9615b2a
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,54 @@
++# Sophra Launcher (app.runsophra.com)
++
++The front door: one sign-in, then an icon grid of the tools each person may open (Schedule, Tips, Beverage), plus team management. One of four Sophra repos; the parent repo [`sophra`](https://github.com/Refettugay/sophra) pins them together and owns the database bootstrap.
++
++| | |
++|---|---|
++| Stack | Next.js 16 (App Router), React 19, TypeScript, Tailwind 4, Supabase Auth, Resend |
++| Hosting | Vercel project `runsophra-launcher`, Node 24, auto-deploys from `main` |
++| Data | Supabase `public` schema (shared). No tables of its own beyond invites and password resets |
++
++> Next.js 16 has breaking changes from older versions. Read the matching guide in `node_modules/next/dist/docs/` before changing framework-level code (see `AGENTS.md`).
++
++## Run it locally
++
++Prerequisites: Node 24 (`.nvmrc`) and a Supabase project with the Sophra schema (parent repo, `database/README.md`).
++
++```powershell
++npm ci
++copy .env.example .env.local   # fill in Supabase URL, anon key, service-role key
++npm run dev                    # http://localhost:3001
++```
++
++Leave `NEXT_PUBLIC_COOKIE_DOMAIN` empty locally. The first account created through `/signup` becomes the owner (database trigger `handle_new_user`).
++
++## Commands
++
++| Command | What it does |
++|---|---|
++| `npm run dev` / `build` / `start` | Dev server on :3001, production build, serve the build |
++| `npm run lint` | ESLint. Existing problems are baselined in `eslint-suppressions.json`; only **new** ones fail |
++| `npm run typecheck` | `tsc --noEmit` |
++
++CI (`.github/workflows/ci.yml`, required check **verify**): install, lint, typecheck, build. There is no test suite in this repo.
++
++## What is where
++
++| Path | Purpose |
++|---|---|
++| `src/app/(app)/` | Signed-in area: icon grid (`page.tsx`), team list and member detail (`team/`) |
++| `src/app/login`, `signup`, `forgot-password`, `reset-password/[token]`, `invite/[token]` | Public auth flows. Invite and reset use hashed tokens in `invites` / `password_resets` |
++| `src/app/auth/callback/route.ts` | Supabase auth callback |
++| `src/lib/permissions.ts` | Resolution order: per-user feature override, then `profile_app_access`, then position defaults, then `profiles.role`, else deny |
++| `src/lib/admin-db.ts` | Service-role client (server only) for invite acceptance and password reset of signed-out users |
++| `src/proxy.ts` | Refreshes the Supabase session cookie on every request |
++
++## Environment variables
++
++See `.env.example`. `SUPABASE_SERVICE_ROLE_KEY` and `RESEND_API_KEY` are server-only. In production `NEXT_PUBLIC_COOKIE_DOMAIN=.runsophra.com` (leading dot) is what makes one login work across the subdomains.
++
++## Gotchas
++
++- Tips live only in the Schedule app. The Launcher links to them; there is no copy here.
++- Team Kiosk, Beverage Kiosk and Bar Recipe Book links are token URLs created in the Schedule and Beverage apps, not here.
++- Offboarding a person (Team page) calls database functions (`offboard_team_member`, `archive_team_member`) that lock their sign-in; see the parent repo's `database/DEPENDENCIES.md`.
+diff --git a/eslint-suppressions.json b/eslint-suppressions.json
+new file mode 100644
+index 0000000..4659287
+--- /dev/null
++++ b/eslint-suppressions.json
+@@ -0,0 +1,25 @@
++{
++  "src/app/(app)/team/StaffTable.tsx": {
++    "react-hooks/purity": {
++      "count": 1
++    },
++    "react-hooks/set-state-in-effect": {
++      "count": 3
++    }
++  },
++  "src/app/(app)/team/[id]/OffboardPanel.tsx": {
++    "react-hooks/set-state-in-effect": {
++      "count": 1
++    }
++  },
++  "src/components/MobileToolSwitcher.tsx": {
++    "@next/next/no-html-link-for-pages": {
++      "count": 2
++    }
++  },
++  "src/components/SophraRail.tsx": {
++    "@next/next/no-html-link-for-pages": {
++      "count": 3
++    }
++  }
++}
+\ No newline at end of file
+diff --git a/eslint.config.mjs b/eslint.config.mjs
+new file mode 100644
+index 0000000..05e726d
+--- /dev/null
++++ b/eslint.config.mjs
+@@ -0,0 +1,18 @@
++import { defineConfig, globalIgnores } from "eslint/config";
++import nextVitals from "eslint-config-next/core-web-vitals";
++import nextTs from "eslint-config-next/typescript";
++
++const eslintConfig = defineConfig([
++  ...nextVitals,
++  ...nextTs,
++  // Override default ignores of eslint-config-next.
++  globalIgnores([
++    // Default ignores of eslint-config-next:
++    ".next/**",
++    "out/**",
++    "build/**",
++    "next-env.d.ts",
++  ]),
++]);
++
++export default eslintConfig;
+diff --git a/package.json b/package.json
+index da50853..5698efa 100644
+--- a/package.json
++++ b/package.json
+@@ -6,7 +6,8 @@
+     "dev": "next dev -p 3001",
+     "build": "next build",
+     "start": "next start -p 3001",
+-    "lint": "eslint"
++    "lint": "eslint",
++    "typecheck": "tsc --noEmit"
+   },
+   "dependencies": {
+     "@supabase/ssr": "^0.10.2",
+-- 
+2.53.0.windows.2
+
