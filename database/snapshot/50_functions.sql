@@ -1,3 +1,6 @@
+-- SQL-language functions are checked at creation; they reference each other in no particular order.
+set local check_function_bodies = off;
+
 -- 50_functions.sql  |  phase 50: functions (51), public + beverage
 -- Generated from the live catalog (2026-12-08). Do not hand-edit: see database/README.md, "Refreshing the snapshot".
 
