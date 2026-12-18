@@ -30,7 +30,7 @@ select jsonb_pretty(jsonb_build_object(
   'storage_buckets', (select coalesce(string_agg(id, ',' order by id), '') from storage.buckets),
   'md5_columns',     (select md5(coalesce(string_agg(format('%s.%s.%s:%s:%s:%s:%s', rel.nspname, rel.relname, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, coalesce(pg_get_expr(d.adbin, d.adrelid), ''), a.attidentity), E'\n' order by rel.nspname, rel.relname, a.attname), '')) from pg_attribute a join rel on rel.oid = a.attrelid left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where a.attnum > 0 and not a.attisdropped),
   'md5_constraints', (select md5(coalesce(string_agg(format('%s.%s:%s:%s', rel.nspname, rel.relname, co.conname, pg_get_constraintdef(co.oid)), E'\n' order by rel.nspname, rel.relname, co.conname), '')) from pg_constraint co join rel on rel.oid = co.conrelid),
-  'md5_indexes',     (select md5(coalesce(string_agg(pg_get_indexdef(i.indexrelid), E'\n' order by pg_get_indexdef(i.indexrelid)), '')) from pg_index i join rel on rel.oid = i.indrelid),
+  'md5_indexes',     (select md5(coalesce(string_agg(pg_get_indexdef(i.indexrelid), E'\n' order by pg_get_indexdef(i.indexrelid) collate "C"), '')) from pg_index i join rel on rel.oid = i.indrelid),
   'md5_functions',   (select md5(coalesce(string_agg(pg_get_functiondef(fn.oid), E'\n' order by fn.nspname, fn.proname, fn.args), '')) from fn),
   'md5_triggers',    (select md5(coalesce(string_agg(t, E'\n' order by t), '')) from (
                         select regexp_replace(pg_get_triggerdef(g.oid), '^CREATE TRIGGER ', '') t from pg_trigger g join rel on rel.oid = g.tgrelid where not g.tgisinternal
