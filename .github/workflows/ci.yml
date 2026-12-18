@@ -60,7 +60,8 @@ jobs:
         env: { PGDATABASE: with_demo }
         run: |
           psql -X -A -t -v ON_ERROR_STOP=1 -f database/tools/fingerprint.sql > actual.json
-          node database/tools/compare-fingerprint.mjs database/fingerprint.json actual.json
+          psql -X -A -F ' ' -t -f database/tools/fingerprint-detail.sql > detail.txt || true
+          node database/tools/compare-fingerprint.mjs database/fingerprint.json actual.json || { echo '--- per-table detail (see database/README.md)'; cat detail.txt; exit 1; }
 
       # Run 2: no demo data. Same schema, reference data only.
       - name: Create database "no_demo" and bootstrap without demo data
