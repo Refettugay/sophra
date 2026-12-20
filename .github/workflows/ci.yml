@@ -1,6 +1,6 @@
 name: CI
 
-# Required status checks on main: "database" and "repo".
+# Advisory checks on main (GitHub free plan cannot enforce them on private repos): "database" and "repo".
 on:
   pull_request:
   push:

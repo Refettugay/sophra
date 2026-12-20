@@ -31,7 +31,6 @@ docs/         numbered design notes and prompts       (see docs/README.md)
 experiments/  cookie-spike: throwaway test of the shared-cookie idea (kept for reference)
 scripts/      bootstrap.ps1, check-repo.mjs
 .github/      CI and the submodule-bump bot
-transition/   app changes (CI, READMEs) waiting to be applied to the app repos; see transition/README.md
 ```
 
 ## Get started
