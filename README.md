@@ -35,6 +35,8 @@ scripts/      bootstrap.ps1, check-repo.mjs
 
 ## Get started
 
+> **Access:** this repo is public (database, docs, CI). The four app repos it points to are **private**. To get the apps, your GitHub account must have read access to them and be signed in to git (`gh auth login`, or Git Credential Manager). Without access, a plain `git clone` still works and gives you everything except `apps/`.
+
 ```powershell
 git clone --recurse-submodules https://github.com/Refettugay/sophra.git
 cd sophra
@@ -47,7 +49,7 @@ Then:
 3. Run the apps: Launcher `:3001`, Schedule `:3000`, Beverage `:3002` (`npm run dev` in each `apps/<name>`).
 4. Sign up on the Launcher. The first account becomes owner.
 
-Already cloned without `--recurse-submodules`: `git submodule update --init --recursive`.
+No app access (or cloned without `--recurse-submodules`)? Use `git clone https://github.com/Refettugay/sophra.git`, then `git submodule update --init --recursive` once access is granted.
 
 ## Working across repos
 
